@@ -4,12 +4,18 @@
 // suivre son statut jusqu'à la fin (success / error / stopped).
 
 const POLL_INTERVAL_MS = 1500;
-const MATCH_WINDOW_MS = 20000; // fenêtre de tolérance pour matcher le clic à une exécution
+const MATCH_BEFORE_CLICK_MS = 5000; // tolérance d'écart d'horloge entre le navigateur et n8n
+const MATCH_AFTER_CLICK_MS = 20000; // délai max entre le clic et le démarrage de l'exécution
 const MAX_WAIT_FOR_EXECUTION_MS = 30000; // abandon si aucune exécution ne matche après ce délai
+const REQUEST_TIMEOUT_MS = 10000;
+const MAX_CONSECUTIVE_FAILURES = 10; // échecs API tolérés d'affilée avant d'abandonner le suivi
 
 // Etat des suivis en cours, indexé par un id local unique (tabId + timestamp)
 // { trackId: { tabId, workflowId, workflowName, buttonText, pageName, clickedAt, executionId, executionStartedAt, status, pollTimer } }
 const activeTracks = new Map();
+
+// Exécutions déjà attribuées à un clic, pour que deux clics ne suivent pas la même
+const claimedExecutionIds = new Set();
 
 async function getSettings() {
   return new Promise((resolve) => {
@@ -27,21 +33,54 @@ function n8nHeaders(apiKey) {
   };
 }
 
-async function fetchRunningExecutions(baseUrl, apiKey) {
-  const res = await fetch(`${baseUrl}/api/v1/executions?status=running&limit=20`, {
+async function n8nGet(baseUrl, apiKey, path) {
+  const res = await fetch(`${baseUrl}/api/v1${path}`, {
     headers: n8nHeaders(apiKey),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`n8n API error ${res.status}`);
-  const data = await res.json();
-  return data.data || [];
+  if (!res.ok) {
+    const err = new Error(`n8n API error ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
 }
 
-async function fetchExecutionById(baseUrl, apiKey, executionId) {
-  const res = await fetch(`${baseUrl}/api/v1/executions/${executionId}`, {
-    headers: n8nHeaders(apiKey),
-  });
-  if (!res.ok) throw new Error(`n8n API error ${res.status}`);
-  return res.json();
+// Sans filtre de statut, l'API n8n peut omettre les exécutions en cours : on fait
+// donc deux requêtes, pour voir aussi les workflows terminés entre deux polls.
+async function fetchRecentExecutions(baseUrl, apiKey, workflowId) {
+  const path = `/executions?workflowId=${encodeURIComponent(workflowId)}&limit=20`;
+  const [running, others] = await Promise.all([
+    n8nGet(baseUrl, apiKey, `${path}&status=running`),
+    n8nGet(baseUrl, apiKey, path),
+  ]);
+  return [...(running.data || []), ...(others.data || [])];
+}
+
+function fetchExecutionById(baseUrl, apiKey, executionId) {
+  return n8nGet(baseUrl, apiKey, `/executions/${executionId}`);
+}
+
+function findExecutionForClick(executions, track) {
+  const distance = (exec) => Math.abs(new Date(exec.startedAt).getTime() - track.clickedAt);
+  return executions
+    .filter((exec) => {
+      const delay = new Date(exec.startedAt).getTime() - track.clickedAt;
+      return (
+        exec.workflowId === track.workflowId &&
+        !claimedExecutionIds.has(exec.id) &&
+        delay > -MATCH_BEFORE_CLICK_MS &&
+        delay < MATCH_AFTER_CLICK_MS
+      );
+    })
+    .sort((a, b) => distance(a) - distance(b))[0];
+}
+
+function getExecutionStatus(exec) {
+  if (exec.finished) return exec.status === "error" ? "error" : "success";
+  if (exec.status === "waiting") return "waiting";
+  if (exec.stoppedAt) return "error";
+  return "running";
 }
 
 function notify(title, message, contextMessage) {
@@ -76,51 +115,35 @@ async function pollTrack(trackId) {
   }
 
   try {
+    let exec;
     if (!track.executionId) {
-      // Phase 1 : on cherche l'exécution qui vient de démarrer sur ce workflowId
-      const running = await fetchRunningExecutions(n8nBaseUrl, n8nApiKey);
+      // Phase 1 : on cherche l'exécution lancée par ce clic, en cours ou déjà terminée
+      const executions = await fetchRecentExecutions(n8nBaseUrl, n8nApiKey, track.workflowId);
+      exec = findExecutionForClick(executions, track);
 
-      const candidate = running.find((exec) => {
-        const startedAt = new Date(exec.startedAt).getTime();
-        const withinWindow = Math.abs(startedAt - track.clickedAt) < MATCH_WINDOW_MS;
-        return exec.workflowId === track.workflowId && withinWindow;
-      });
-
-      if (candidate) {
-        track.executionId = candidate.id;
-        track.executionStartedAt = new Date(candidate.startedAt).getTime();
-        track.status = "running";
-        sendToTab(track.tabId, {
-          type: "PILL_UPDATE",
-          trackId,
-          workflowName: track.workflowName,
-          status: "running",
-          startedAt: track.executionStartedAt,
-        });
+      if (exec) {
+        claimedExecutionIds.add(exec.id);
+        track.executionId = exec.id;
+        track.executionStartedAt = new Date(exec.startedAt).getTime();
       } else if (Date.now() - track.clickedAt > MAX_WAIT_FOR_EXECUTION_MS) {
-        // Pas trouvé à temps : on abandonne proprement, la pilule affichera un état neutre
         sendToTab(track.tabId, {
           type: "PILL_ERROR",
           trackId,
-          message: "Exécution n8n introuvable (vérifiez le nom du workflow dans les options).",
+          message: "Exécution n8n introuvable (vérifiez le workflow associé dans les options).",
         });
         stopTrack(trackId);
         return;
       }
-      // Sinon on continue à poller silencieusement, la pilule reste en "démarrage..."
+      // Sinon on continue à poller silencieusement
     } else {
       // Phase 2 : on suit l'exécution identifiée jusqu'à sa fin
-      const exec = await fetchExecutionById(n8nBaseUrl, n8nApiKey, track.executionId);
+      exec = await fetchExecutionById(n8nBaseUrl, n8nApiKey, track.executionId);
+    }
+    track.failures = 0;
 
-      let status = "running";
-      if (exec.finished) {
-        status = exec.status === "error" ? "error" : "success";
-      } else if (exec.status === "waiting") {
-        status = "waiting";
-      } else if (exec.stoppedAt && !exec.finished) {
-        status = "error";
-      }
-
+    if (exec) {
+      const status = getExecutionStatus(exec);
+      track.status = status;
       sendToTab(track.tabId, {
         type: "PILL_UPDATE",
         trackId,
@@ -140,13 +163,20 @@ async function pollTrack(trackId) {
       }
     }
   } catch (err) {
-    sendToTab(track.tabId, {
-      type: "PILL_ERROR",
-      trackId,
-      message: "Impossible de contacter l'API n8n. Vérifiez l'URL/la clé API.",
-    });
-    stopTrack(trackId);
-    return;
+    // Une clé refusée ne se réglera pas en réessayant ; une coupure réseau, si.
+    track.failures += 1;
+    const unauthorized = err.status === 401 || err.status === 403;
+    if (unauthorized || track.failures >= MAX_CONSECUTIVE_FAILURES) {
+      sendToTab(track.tabId, {
+        type: "PILL_ERROR",
+        trackId,
+        message: unauthorized
+          ? "Clé API n8n refusée. Vérifiez-la dans les options."
+          : "Impossible de contacter l'API n8n. Vérifiez l'URL/la clé API.",
+      });
+      stopTrack(trackId);
+      return;
+    }
   }
 
   track.pollTimer = setTimeout(() => pollTrack(trackId), POLL_INTERVAL_MS);
@@ -163,6 +193,7 @@ function startTrack(tabId, workflowId, workflowName, buttonText, pageName) {
     clickedAt: Date.now(),
     executionId: null,
     status: "starting",
+    failures: 0,
     pollTimer: null,
   });
   pollTrack(trackId);
