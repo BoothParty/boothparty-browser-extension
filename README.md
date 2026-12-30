@@ -1,4 +1,9 @@
-# n8n Workflow Pill — Extension Chrome
+# boothparty-browser-extension
+
+Extension Chrome interne de BoothParty, destinée à regrouper les outils navigateur
+de l'activité. Première fonctionnalité : le suivi des workflows n8n dans Notion.
+
+## Suivi des workflows n8n dans Notion
 
 Affiche une pilule flottante (style "Dynamic Island") en haut de vos pages Notion
 quand vous cliquez sur un bouton qui déclenche un workflow n8n. La pilule montre
@@ -10,7 +15,7 @@ le nom du workflow, un spinner, et le temps d'exécution écoulé, jusqu'à la f
 1. Ouvrez `chrome://extensions` dans Chrome.
 2. Activez le **Mode développeur** (interrupteur en haut à droite).
 3. Cliquez sur **Charger l'extension non empaquetée**.
-4. Sélectionnez le dossier `n8n-notion-pill/`.
+4. Sélectionnez le dossier du projet (`boothparty-browser-extension/` après un clone).
 5. L'icône de l'extension apparaît dans la barre d'outils.
 
 Répétez ces étapes sur le PC de votre copine (Windows) : le dossier fonctionne

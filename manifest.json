@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "n8n Workflow Pill for Notion",
+  "name": "boothparty-browser-extension",
   "version": "1.0.0",
-  "description": "Affiche une pilule flottante style Dynamic Island quand un workflow n8n est lancé depuis un bouton Notion.",
+  "description": "Extension navigateur interne de BoothParty : suivi des workflows n8n lancés depuis Notion.",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": [
     "https://www.notion.so/*",
@@ -24,7 +24,7 @@
   ],
   "action": {
     "default_popup": "options.html",
-    "default_title": "n8n Workflow Pill - Réglages"
+    "default_title": "BoothParty - Réglages"
   },
   "options_page": "options.html",
   "icons": {
