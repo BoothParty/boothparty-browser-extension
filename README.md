@@ -72,11 +72,25 @@ déplient au survol.
 - Le polling ajoute jusqu'à ~1,5s de latence de détection après le clic
   (l'affichage de la pilule est en revanche instantané).
 
-## Fichiers du projet
+## Organisation du projet
 
-- `manifest.json` — déclaration de l'extension (Manifest V3)
-- `background.js` — service worker : polling API n8n, suivi des exécutions
-- `content.js` — détection du clic Notion + pilotage de la pilule
-- `pill.css` — style visuel de la pilule
-- `options.html` / `options.js` — page de configuration
-- `icons/` — icônes de l'extension
+```
+manifest.json          déclaration de l'extension (Manifest V3)
+background.js          point d'entrée du service worker, importe chaque feature
+options.html           page de réglages commune
+icons/                 icônes de l'extension
+features/
+  n8n-pill/            suivi des workflows n8n dans Notion
+    background.js      polling de l'API n8n, suivi des exécutions
+    content.js         détection du clic Notion, pilotage de la pilule
+    pill.css           style de la pilule
+    options.js         réglages n8n et boutons suivis
+```
+
+### Ajouter une feature
+
+1. Créez `features/<nom>/` avec les fichiers dont elle a besoin.
+2. Si elle a un `background.js`, importez-le dans le `background.js` racine.
+3. Si elle agit sur des pages web, ajoutez une entrée `content_scripts` dans
+   `manifest.json`, limitée aux sites concernés.
+4. Si elle a des réglages, ajoutez sa section et son script dans `options.html`.

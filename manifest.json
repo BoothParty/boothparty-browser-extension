@@ -12,13 +12,14 @@
     "https://*/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "content_scripts": [
     {
       "matches": ["https://www.notion.so/*", "https://notion.so/*", "https://app.notion.com/*"],
-      "js": ["content.js"],
-      "css": ["pill.css"],
+      "js": ["features/n8n-pill/content.js"],
+      "css": ["features/n8n-pill/pill.css"],
       "run_at": "document_idle"
     }
   ],
