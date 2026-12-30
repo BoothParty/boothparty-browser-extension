@@ -94,3 +94,12 @@ features/
 3. Si elle agit sur des pages web, ajoutez une entrée `content_scripts` dans
    `manifest.json`, limitée aux sites concernés.
 4. Si elle a des réglages, ajoutez sa section et son script dans `options.html`.
+
+## CI et build
+
+Chaque PR et chaque push sur `main` lancent les tests et construisent le zip de
+l'extension, téléchargeable dans l'onglet *Actions* du repo (artefact `extension`).
+En local : `npm test` et `npm run build` (aucune dépendance à installer).
+
+Pour mettre à jour une extension installée en mode développeur : `git pull`, puis
+le bouton de rechargement dans `chrome://extensions`.
