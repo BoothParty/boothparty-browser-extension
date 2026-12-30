@@ -27,9 +27,11 @@ tel quel, aucune adaptation nécessaire.
 2. Renseignez :
    - **URL de votre instance n8n** : ex. `https://n8n.mondomaine.com` (sans `/` final)
    - **Clé API n8n** : générée dans n8n via *Settings → n8n API → Create an API key*
-   - **Boutons Notion suivis** : le texte exact de chaque bouton Notion
-     (déjà pré-rempli avec "Generate frames" et "Generate contract")
-3. Cliquez sur **Enregistrer**.
+3. Cliquez sur **Rafraîchir la liste des workflows**.
+4. Pour chaque bouton Notion suivi, vérifiez son texte et **choisissez le workflow
+   n8n correspondant**. "Generate frames" et "Generate contract" sont pré-remplis,
+   mais un bouton sans workflow associé est ignoré.
+5. Cliquez sur **Enregistrer**.
 
 ## Prérequis côté n8n
 
@@ -37,31 +39,38 @@ tel quel, aucune adaptation nécessaire.
   navigateur de chaque utilisateur.
 - Une clé API doit être générée (Settings → n8n API).
 - Aucune modification des workflows existants n'est nécessaire : la détection
-  se fait par nom de workflow + fenêtre temporelle (~20s) autour du clic.
+  se fait par ID de workflow + heure de démarrage (de 5s avant à 20s après le clic).
+- Les exécutions doivent être enregistrées par n8n (réglage *Save executions*),
+  sinon l'extension ne peut pas connaître leur résultat.
 
 ## Fonctionnement
 
 1. Vous cliquez sur un bouton Notion (ex. "Generate frames"), qui appelle son
    webhook n8n comme d'habitude.
-2. Le content script détecte le clic et affiche immédiatement la pilule en
-   état "démarrage…".
+2. Le content script détecte le clic et affiche immédiatement la pilule
+   avec un chrono.
 3. En parallèle, l'extension interroge l'API n8n (`/api/v1/executions`) toutes
-   les 1,5s pour retrouver l'exécution qui vient de démarrer, en matchant le
-   nom du workflow et l'horodatage.
+   les 1,5s pour retrouver l'exécution lancée par le clic, en cours ou déjà
+   terminée. Deux clics ne suivent jamais la même exécution.
 4. Une fois l'exécution identifiée, le statut est suivi jusqu'à `success` ou
-   `error`, avec le chrono qui défile en temps réel.
-5. À la fin, la pilule affiche ✓ ou ✕ puis se rétracte automatiquement.
+   `error`, avec le chrono qui défile en temps réel. Les coupures réseau
+   passagères sont tolérées (10 échecs d'affilée avant abandon).
+5. À la fin, la pilule affiche ✓ ou ✕ puis se rétracte automatiquement, et une
+   notification système est envoyée.
+
+Si plusieurs workflows tournent en même temps, les pilules s'empilent et se
+déplient au survol.
 
 ## Limites connues
 
 - La pilule ne s'affiche que dans les onglets Chrome ouverts sur `notion.so`,
   pas par-dessus le bureau (contrainte des extensions Chrome).
-- Si le nom du workflow n8n ne contient pas (même partiellement) le texte du
-  bouton Notion configuré, la correspondance échouera. Ajustez le champ dans
-  les options si besoin (ex. mettre le nom exact du workflow n8n plutôt que
-  le texte du bouton, s'ils diffèrent).
+- Tout élément cliquable de Notion dont le texte contient celui d'un bouton suivi
+  (un lien vers une page, par exemple) affiche aussi la pilule.
+- Recharger la page Notion fait disparaître la pilule ; la notification de fin
+  est tout de même envoyée.
 - Le polling ajoute jusqu'à ~1,5s de latence de détection après le clic
-  (l'affichage initial "démarrage…" est en revanche instantané).
+  (l'affichage de la pilule est en revanche instantané).
 
 ## Fichiers du projet
 
