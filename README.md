@@ -18,8 +18,8 @@ le nom du workflow, un spinner, et le temps d'exécution écoulé, jusqu'à la f
 4. Sélectionnez le dossier du projet (`boothparty-browser-extension/` après un clone).
 5. L'icône de l'extension apparaît dans la barre d'outils.
 
-Répétez ces étapes sur le PC de votre copine (Windows) : le dossier fonctionne
-tel quel, aucune adaptation nécessaire.
+Le dossier fonctionne tel quel sur macOS et Windows : répétez ces étapes sur chaque
+poste.
 
 ## Configuration
 
@@ -94,3 +94,25 @@ features/
 3. Si elle agit sur des pages web, ajoutez une entrée `content_scripts` dans
    `manifest.json`, limitée aux sites concernés.
 4. Si elle a des réglages, ajoutez sa section et son script dans `options.html`.
+
+## CI et build
+
+Chaque PR et chaque push sur `main` lancent les tests et construisent le zip de
+l'extension, téléchargeable dans l'onglet *Actions* du repo (artefact `extension`).
+En local : `npm test` et `npm run build` (aucune dépendance à installer).
+
+### Releases
+
+Chaque fusion dans `main` crée une release GitHub avec le zip de l'extension. Le
+dernier chiffre de la version augmente tout seul (`1.0.0`, `1.0.1`…). Pour passer à
+`1.1.0` ou `2.0.0`, changez `version` dans `manifest.json`.
+
+Le numéro calculé n'est écrit que dans le zip : une extension chargée depuis un
+clone du repo affiche toujours la version de `manifest.json`.
+
+### Mettre à jour un poste
+
+Remplacez le contenu du dossier de l'extension par celui du zip de la dernière
+release (ou faites un `git pull` dans un clone), puis cliquez sur le bouton de
+rechargement dans `chrome://extensions`. Gardez le même dossier pour conserver les
+réglages.
