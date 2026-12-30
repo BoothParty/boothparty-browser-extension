@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "n8n Workflow Pill for Notion",
+  "version": "1.0.0",
+  "description": "Affiche une pilule flottante style Dynamic Island quand un workflow n8n est lancé depuis un bouton Notion.",
+  "permissions": ["storage", "alarms", "notifications"],
+  "host_permissions": [
+    "https://www.notion.so/*",
+    "https://notion.so/*",
+    "https://app.notion.com/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.notion.so/*", "https://notion.so/*", "https://app.notion.com/*"],
+      "js": ["content.js"],
+      "css": ["pill.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "options.html",
+    "default_title": "n8n Workflow Pill - Réglages"
+  },
+  "options_page": "options.html",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
